@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hotel Management — Full (Booking JSON)</title>
+
+<style>
+:root{
+  --primary:#2F4F4F;
+  --accent:#00b32d;
+  --bg:#f4f6fa;
+  --card:#ffffff;
+  --text:#222;
+  --radius:12px;
+}
+body{margin:0;font-family:"Cairo",sans-serif;background:var(--bg);color:var(--text)}
+header{background:var(--primary);padding:16px;color:#fff;text-align:center;font-size:22px;font-weight:700}
+#layout{display:flex;height:calc(100vh - 64px);overflow:hidden}
+#sidebar{width:240px;background:#fff;border-left:4px solid var(--primary);padding-top:12px;overflow-y:auto}
+#sidebar button{width:88%;margin:8px auto;padding:12px;border:none;border-radius:12px;background:var(--primary);color:#fff;cursor:pointer;font-size:15px}
+#content{flex:1;padding:14px;overflow:auto}
+.card{background:var(--card);padding:14px;border-radius:12px;margin-bottom:14px;box-shadow:0 6px 18px rgba(2,6,23,0.06)}
+h2{color:var(--primary);margin:0 0 8px}
+.panel-inline{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input,select,textarea{padding:8px;border-radius:8px;border:1px solid #d6dbe8;margin:6px;font-size:14px}
+button.action{background:var(--accent);color:#fff;padding:8px 12px;border-radius:8px;border:none;cursor:pointer}
+button.small{padding:6px 10px;border-radius:8px;border:none;background:#ddd;cursor:pointer}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}
+th,td{padding:10px;border-bottom:1px solid #eee;text-align:center}
+th{background:var(--primary);color:#fff}
+.deleteBtn{background:#ef4444;border:none;color:#fff;padding:6px 12px;border-radius:8px;cursor:pointer}
+.viewBtn{background:#2563eb;border:none;color:#fff;padding:6px 12px;border-radius:8px;cursor:pointer}
+.toast{position:fixed;left:16px;bottom:16px;background:#111;color:#fff;padding:8px 12px;border-radius:8px;opacity:0.95;display:none}
+#calendar{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:12px}
+.day{background:#eef4ff;padding:10px;border-radius:8px;text-align:center;cursor:pointer;border:1px solid #d7e4ff}
+.badge{padding:6px 8px;border-radius:8px;background:#f3f4f6}
+.note{font-size:13px;color:#555}
+pre.json-box{background:#0b1220;color:#d1ffd1;padding:12px;border-radius:8px;max-height:260px;overflow:auto}
+.search-results ul{list-style:none;padding:0;margin:0}
+.search-results li{padding:8px;margin:6px 0;background:#eef2ff;border-radius:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+
+<header>📊 GRAND MUSEUM VIEW HOTEL📊</header>
+<div id="layout">
+  <div id="sidebar">
+    <button onclick="show('dashboard')">لوحة التحكم</button>
+    <button onclick="show('rooms')">إدارة الغرف</button>
+    <button onclick="show('bookings')">الحجوزات</button>
+    <button onclick="show('accounting')">الحسابات</button>
+    <button onclick="show('calendarView')">التقويم</button>
+    <button onclick="show('settings')">الإعدادات</button>
+    <button onclick="show('jsonImport')">استيراد JSON</button>
+  </div>
+
+  <div id="content">
+    <!-- Dashboard -->
+    <div id="dashboard" class="card">
+      <h2>لوحة التحكم</h2>
+      <div class="panel-inline">
+        <div class="badge" id="stats">—</div>
+        <button class="small" onclick="renderAll()">تحديث الكل</button>
+        <button class="small" onclick="exportData()">تصدير JSON</button>
+      </div>
+      <div style="margin-top:12px" class="panel-inline">
+        <input id="searchInput" placeholder="🔍 بحث في الحجوزات والغرف والحسابات..." style="flex:1;max-width:500px" onkeyup="performSearch()">
+        <button class="small" onclick="performSearch()">بحث</button>
+        <button class="small" onclick="clearSearch()">مسح البحث</button>
+      </div>
+      <div id="searchResults" class="search-results" style="margin-top:12px;display:none"></div>
+      <div class="badge" id="lastSaved" style="margin-top:12px">الحفظ التلقائي يعمل الآن</div>
+      <div id="financialReport" class="badge" style="margin-top:12px">لا يوجد بيانات</div>
+      <p class="note">نصيحة: استخدم التصدير قبل أي تغييرات جماعية.</p>
+    </div>
+
+    <!-- Rooms -->
+    <div id="rooms" class="card" style="display:none">
+      <h2>إدارة الغرف</h2>
+      <div class="panel-inline">
+        <input id="roomNum" placeholder="رقم الغرفة">
+        <input id="roomType" placeholder="نوع الغرفة (اختياري)">
+        <input id="roomPrice" type="number" placeholder="السعر">
+        <select id="roomCurrency">
+          <option value="EGP">EGP</option>
+          <option value="USD">USD</option>
+          <option value="EUR">EUR</option>
+          <option value="SAR">SAR</option>
+          <option value="GBP">GBP</option>
+          <option value="other">أخرى</option>
+        </select>
+        <select id="roomPayment">
+          <option value="نقدي">نقدي</option>
+          <option value="فيزا">فيزا</option>
+          <option value="InstaPay">InstaPay</option>
+          <option value="Vodafone Cash">Vodafone Cash</option>
+          <option value="محفظة إلكترونية">محفظة إلكترونية</option>
+          <option value="أخرى">أخرى</option>
+        </select>
+        <button class="action" onclick="addRoom()">إضافة</button>
+        <button class="small" onclick="renderRooms()">عرض</button>
+      </div>
+      <div class="panel-inline" style="margin-top:8px">
+        <input id="searchRooms" placeholder="🔍 بحث في الغرف..." style="flex:1;max-width:400px" onkeyup="searchRooms()">
+        <button class="small" onclick="searchRooms()">بحث</button>
+        <button class="small" onclick="clearRoomSearch()">عرض كل الغرف</button>
+      </div>
+
+      <table id="roomsTable"></table>
+    </div>
+
+    <!-- Bookings -->
+    <div id="bookings" class="card" style="display:none">
+      <h2>الحجوزات</h2>
+      <div class="panel-inline">
+        <input id="guest" placeholder="اسم الضيف">
+        <input id="arrival" type="date">
+        <input id="leave" type="date">
+        <input id="bRoom" placeholder="الغرفة">
+        <input id="bPrice" type="number" placeholder="سعر الحجز">
+        <select id="bookingCurrency">
+          <option value="EGP">EGP</option>
+          <option value="USD">USD</option>
+          <option value="EUR">EUR</option>
+          <option value="SAR">SAR</option>
+          <option value="GBP">GBP</option>
+          <option value="other">أخرى</option>
+        </select>
+        <select id="bookingMethod">
+          <option value="نقدي">نقدي</option>
+          <option value="فيزا">فيزا</option>
+          <option value="InstaPay">InstaPay</option>
+          <option value="Vodafone Cash">Vodafone Cash</option>
+          <option value="محفظة إلكترونية">محفظة إلكترونية</option>
+          <option value="أخرى">أخرى</option>
+        </select>
+        <button class="action" onclick="addBooking()">إضافة حجز</button>
+        <button class="small" onclick="renderBookings()">عرض</button>
+        <button class="small" onclick="simulateBookingImport()">محاكاة حجز من Booking</button>
+      </div>
+      <div style="margin-top:8px" class="panel-inline">
+        <input id="searchBookings" placeholder="🔍 بحث في الحجوزات..." style="flex:1;max-width:400px" onkeyup="searchInBookings()">
+        <button class="small" onclick="searchInBookings()">بحث</button>
+        <button class="small" onclick="renderBookings()">إلغاء البحث</button>
+      </div>
+      <table id="bookingsTable"></table>
+    </div>
+
+    <!-- Accounting -->
+    <div id="accounting" class="card" style="display:none">
+      <h2>الحسابات</h2>
+      <div class="panel-inline">
+        <input id="txnDate" type="date" value="">
+        <input id="amount" type="number" placeholder="المبلغ">
+        <select id="currency">
+          <option value="EGP">EGP</option>
+          <option value="USD">USD</option>
+          <option value="EUR">EUR</option>
+          <option value="SAR">SAR</option>
+          <option value="GBP">GBP</option>
+          <option value="other">أخرى</option>
+        </select>
+        <select id="method">
+          <option value="نقدي">نقدي</option>
+          <option value="فيزا">فيزا</option>
+          <option value="InstaPay">InstaPay</option>
+          <option value="Vodafone Cash">Vodafone Cash</option>
+          <option value="محفظة إلكترونية">محفظة إلكترونية</option>
+          <option value="أخرى">أخرى</option>
+        </select>
+        <select id="acctKind">
+          <option value="income">إيراد</option>
+          <option value="expense">مصروف</option>
+        </select>
+        <select id="category"></select>
+        <input id="reason" placeholder="السبب / ملاحظة">
+        <button class="action" onclick="addTransaction()">تسجيل</button>
+        <button class="small" onclick="renderAccounts()">عرض</button>
+      </div>
+      <div class="panel-inline" style="margin-top:8px">
+        <input id="searchAccounts" placeholder="🔍 بحث في الحسابات..." style="flex:1;max-width:400px" onkeyup="searchAccounts()">
+        <button class="small" onclick="searchAccounts()">بحث</button>
+        <button class="small" onclick="renderAccounts()">إلغاء البحث</button>
+      </div>
+      <div style="margin-top:8px" class="panel-inline">
+        <button class="small" onclick="filterByPeriod('day')">اليومي</button>
+        <button class="small" onclick="filterByPeriod('month')">الشهري</button>
+        <button class="small" onclick="filterByPeriod('all')">الكل</button>
+      </div>
+      <table id="accountTable"></table>
+    </div>
+
+    <!-- Calendar -->
+    <div id="calendarView" class="card" style="display:none">
+      <h2>التقويم</h2>
+      <div style="margin-bottom:8px" class="panel-inline">
+        <input id="calMonth" type="month" value="">
+        <button class="small" onclick="buildCalendar()">عرض الشهر</button>
+        <button class="small" onclick="showMovements(today())">حركات اليوم</button>
+      </div>
+      <div id="calendar"></div>
+    </div>
+
+    <!-- Settings -->
+    <div id="settings" class="card" style="display:none">
+      <h2>الإعدادات</h2>
+      <div class="panel-inline">
+        <input id="bookingLink" placeholder="رابط صفحة الفندق على Booking.com (Extranet) — أو الصق JSON هنا" style="width:460px">
+        <button class="small" onclick="saveBookingPage()">حفظ الرابط</button>
+        <button class="small" onclick="importBookingFromLink()">استيراد حجوزات (من الرابط/JSON)</button>
+      </div>
+      <p class="note">ملاحظة: الوصول المباشر لصفحة Extranet محدود (يتطلب تسجيل دخول وCORS). يمكنك لصق JSON الحجوزات هنا أو استخدام زر المحاكاة.</p>
+    </div>
+
+    <!-- JSON Import page (file upload) -->
+    <div id="jsonImport" class="card" style="display:none">
+      <h2>استيراد JSON</h2>
+      <p class="note">رفع ملف JSON صادر من Booking أو مصمم بنفس الصيغة.</p>
+      <input type="file" id="jsonFile" accept=".json">
+      <button class="action" onclick="importJSONFile()">استيراد الملف</button>
+      <button class="small" onclick="showSampleJSON()">عرض مثال JSON</button>
+      <pre class="json-box" id="jsonPreview"></pre>
+    </div>
+
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+/* LocalStorage keys */
+const LS_ROOMS = 'hotel_rooms_v_final';
+const LS_BOOKS = 'hotel_bookings_v_final';
+const LS_ACCTS = 'hotel_accounts_v_final';
+const LS_SETTINGS = 'hotel_settings_v_final';
+
+/* load/save helpers */
+function load(k,d){ try{ const s=localStorage.getItem(k); return s?JSON.parse(s):d }catch(e){ return d } }
+function save(k,v){ localStorage.setItem(k, JSON.stringify(v)) }
+
+/* initial data */
+let rooms = load(LS_ROOMS, [
+  {number:101,type:'عادية',price:400,currency:'EGP',payment:'نقدي',status:'available'},
+  {number:102,type:'عادية',price:400,currency:'EGP',payment:'نقدي',status:'available'},
+  {number:201,type:'سوبريور',price:700,currency:'EGP',payment:'نقدي',status:'available'}
+]);
+let bookings = load(LS_BOOKS, []);
+let accounts = load(LS_ACCTS, {transactions:[], rates:{EGP:1,USD:35,EUR:38,SAR:9.3,GBP:43}});
+let settings = load(LS_SETTINGS, {bookingPage:''});
+
+const defaultRates = {EGP:1,USD:35,EUR:38,SAR:9.3,GBP:43};
+if(!accounts.rates){ accounts.rates = defaultRates; }
+else{ accounts.rates = {...defaultRates, ...accounts.rates}; }
+
+/* helpers */
+function uid(){return Math.random().toString(36).slice(2,9)}
+function today(){return new Date().toISOString().slice(0,10)}
+function todayPlus(n){ const d=new Date(); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10) }
+function showToast(msg, ms=2500){ const t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>t.style.display='none', ms) }
+function parseDate(str){ return new Date(str+'T00:00:00'); }
+
+function autoSave(){
+  save(LS_ROOMS, rooms);
+  save(LS_BOOKS, bookings);
+  save(LS_ACCTS, accounts);
+  save(LS_SETTINGS, settings);
+  const badge = document.getElementById('lastSaved');
+  if(badge){
+    const stamp = new Date().toLocaleString('ar-EG');
+    badge.textContent = `آخر حفظ تلقائي: ${stamp}`;
+  }
+}
+
+/* UI control */
+function show(id){
+  document.querySelectorAll('#content > div').forEach(x=>x.style.display='none');
+  document.getElementById(id).style.display='block';
+  updateStats();
+  if(id==='accounting') updateFinancialReport();
+}
+
+/* Room availability */
+function isRoomCurrentlyBooked(roomNumber){
+  return bookings.some(b=>{
+    if(!b.r) return false;
+    const matches = b.r.toString() === roomNumber.toString();
+    if(!matches) return false;
+    if(!b.a || !b.l) return false;
+    const start = parseDate(b.a);
+    const end = parseDate(b.l);
+    const now = parseDate(today());
+    return now >= start && now < end;
+  });
+}
+
+/* Rooms management */
+function renderRooms(filteredList=null){
+  const isFiltered = Array.isArray(filteredList);
+  const list = isFiltered ? filteredList : rooms;
+  let t = `<tr><th>رقم</th><th>النوع</th><th>السعر</th><th>العملة</th><th>طريقة الدفع</th><th>الحالة</th><th>تفاصيل</th><th>تعديل</th><th>حذف</th></tr>`;
+  list.forEach((r, idx)=>{
+    const originalIndex = isFiltered ? rooms.findIndex(room=>room.number.toString()===r.number.toString()) : idx;
+    if(originalIndex===-1) return;
+    const busy = isRoomCurrentlyBooked(r.number);
+    const status = busy ? 'غير متاحة' : 'متاحة';
+    rooms[originalIndex].status = busy ? 'busy' : 'available';
+    t+=`<tr>
+      <td>${r.number}</td>
+      <td>${r.type||''}</td>
+      <td>${r.price||0}</td>
+      <td>${r.currency||'EGP'}</td>
+      <td>${r.payment||'نقدي'}</td>
+      <td style="color:${busy?'#dc2626':'#059669'};font-weight:600">${status}</td>
+      <td><button class="viewBtn" onclick="openDetail('room','${r.number}')">عرض</button></td>
+      <td><button class="small" onclick="editRoom(${originalIndex})">تعديل</button></td>
+      <td><button class="deleteBtn" onclick="deleteRoom(${originalIndex})">❌</button></td>
+    </tr>`;
+  });
+  document.getElementById('roomsTable').innerHTML = t;
+  if(!isFiltered) autoSave();
+  updateStats();
+}
+
+function addRoom(){
+  const n=Number(document.getElementById('roomNum').value);
+  const type=document.getElementById('roomType').value||'عادية';
+  const price=Number(document.getElementById('roomPrice').value)||0;
+  const currency=document.getElementById('roomCurrency').value;
+  const payment=document.getElementById('roomPayment').value;
+  if(!n){ showToast('أدخل رقم غرفة صحيح'); return; }
+  rooms.push({number:n,type,price,currency,payment,status:'available'});
+  document.getElementById('roomNum').value=''; 
+  document.getElementById('roomType').value=''; 
+  document.getElementById('roomPrice').value='';
+  renderRooms(); showToast('تمت إضافة الغرفة');
+}
+
+function deleteRoom(i){ 
+  if(!confirm('هل تريد حذف الغرفة؟')) return; 
+  rooms.splice(i,1); 
+  renderRooms(); 
+  showToast('تم حذف الغرفة'); 
+}
+
+function editRoom(i){
+  const room = rooms[i];
+  if(!room) return;
+  const numberInput = prompt('رقم الغرفة', room.number);
+  if(numberInput===null) return;
+  const newNumber = Number(numberInput) || room.number;
+  if(rooms.some((r,idx)=> idx!==i && r.number.toString()===newNumber.toString())){
+    showToast('رقم الغرفة مستخدم بالفعل');
+    return;
+  }
+  const typeInput = prompt('نوع الغرفة', room.type||'عادية');
+  if(typeInput===null) return;
+  const priceInput = prompt('السعر', room.price||0);
+  if(priceInput===null) return;
+  const currencyInput = prompt('العملة', room.currency||'EGP');
+  if(currencyInput===null) return;
+  const paymentInput = prompt('طريقة الدفع', room.payment||'نقدي');
+  if(paymentInput===null) return;
+
+  const oldNumber = room.number;
+  rooms[i] = {
+    ...room,
+    number:newNumber,
+    type:typeInput.trim()||'عادية',
+    price:Number(priceInput)||0,
+    currency:currencyInput.trim()||'EGP',
+    payment:paymentInput.trim()||'نقدي'
+  };
+  if(oldNumber.toString()!==newNumber.toString()){
+    bookings.forEach(b=>{
+      if(b.r && b.r.toString()===oldNumber.toString()){
+        b.r = newNumber;
+        syncBookingTransaction(b);
+      }
+    });
+  }
+  renderRooms();
+  renderBookings();
+  renderAccounts();
+  showToast('تم تعديل بيانات الغرفة');
+}
+
+function searchRooms(){
+  const query = document.getElementById('searchRooms').value.trim().toLowerCase();
+  if(!query){ renderRooms(); return; }
+  const filtered = rooms.filter(r=>
+    r.number.toString().includes(query) ||
+    (r.type && r.type.toLowerCase().includes(query)) ||
+    (r.currency && r.currency.toLowerCase().includes(query)) ||
+    (r.payment && r.payment.toLowerCase().includes(query)) ||
+    (r.price && r.price.toString().includes(query))
+  );
+  renderRooms(filtered);
+}
+function clearRoomSearch(){ document.getElementById('searchRooms').value=''; renderRooms(); }
+
+function buildBookingTransactionPayload(booking, forcedId){
+  return {
+    id: forcedId || uid(),
+    date: booking.a || today(),
+    amount: Number(booking.price)||0,
+    currency: booking.currency || 'EGP',
+    method: booking.method || 'نقدي',
+    kind: 'income',
+    category: 'تسكين',
+    reason: `حجز - ${booking.g} - غرفة ${booking.r}`
+  };
+}
+
+function syncBookingTransaction(booking){
+  if(!booking) return false;
+  const hasPrice = Number(booking.price||0) > 0;
+  if(hasPrice){
+    if(booking.txnId){
+      const existing = accounts.transactions.find(t=>t.id===booking.txnId);
+      if(existing){
+        Object.assign(existing, buildBookingTransactionPayload(booking, booking.txnId));
+        return false;
+      }
+    }
+    const txnId = booking.txnId || uid();
+    const newTxn = buildBookingTransactionPayload(booking, txnId);
+    booking.txnId = txnId;
+    accounts.transactions.push(newTxn);
+    return true;
+  }
+  if(booking.txnId){
+    accounts.transactions = accounts.transactions.filter(t=>t.id!==booking.txnId);
+    delete booking.txnId;
+  }
+  return false;
+}
+
+/* Bookings management */
+function renderBookings(filteredList=null){
+  const isFiltered = Array.isArray(filteredList);
+  const list = isFiltered ? filteredList : bookings;
+  let t = `<tr><th>الضيف</th><th>الوصول</th><th>المغادرة</th><th>السعر</th><th>العملة</th><th>الطريقة</th><th>الغرفة</th><th>عرض</th><th>تعديل</th><th>حذف</th></tr>`;
+  list.forEach((b, idx)=>{
+    const originalIndex = isFiltered ? bookings.findIndex(book=>book.id===b.id) : idx;
+    if(originalIndex===-1) return;
+    t+=`<tr>
+      <td>${b.g}</td>
+      <td>${b.a}</td>
+      <td>${b.l}</td>
+      <td>${b.price||0}</td>
+      <td>${b.currency||'EGP'}</td>
+      <td>${b.method||'نقدي'}</td>
+      <td>${b.r}</td>
+      <td><button class="viewBtn" onclick="openDetail('booking','${b.id}')">عرض</button></td>
+      <td><button class="small" onclick="editBooking(${originalIndex})">تعديل</button></td>
+      <td><button class="deleteBtn" onclick="deleteBooking(${originalIndex})">❌</button></td>
+    </tr>`;
+  });
+  document.getElementById('bookingsTable').innerHTML = t;
+  if(!isFiltered) autoSave();
+  updateStats();
+}
+
+function addBooking(){
+  const g=document.getElementById('guest').value.trim();
+  const a=document.getElementById('arrival').value;
+  const l=document.getElementById('leave').value;
+  const r=document.getElementById('bRoom').value.trim();
+  const price=Number(document.getElementById('bPrice').value)||0;
+  const currency=document.getElementById('bookingCurrency').value;
+  const method=document.getElementById('bookingMethod').value;
+  if(!g||!a||!l||!r){ showToast('اكمل بيانات الحجز'); return; }
+  const bookingId = uid();
+  const booking = {id:bookingId,g,a,l,r,price,currency,method,status:'محجوز'};
+  bookings.push(booking);
+  syncBookingTransaction(booking);
+
+  document.getElementById('guest').value=''; 
+  document.getElementById('arrival').value=''; 
+  document.getElementById('leave').value=''; 
+  document.getElementById('bRoom').value=''; 
+  document.getElementById('bPrice').value='';
+  renderBookings(); 
+  renderAccounts();
+  renderRooms();
+  showToast('تم إضافة الحجز وإضافة العملية المالية تلقائياً');
+}
+
+function deleteBooking(i){ 
+  if(!confirm('حذف هذا الحجز؟')) return; 
+  const booking = bookings[i];
+  if(booking){
+    if(booking.txnId){
+      accounts.transactions = accounts.transactions.filter(t=>t.id!==booking.txnId);
+    }else{
+      accounts.transactions = accounts.transactions.filter(t => 
+        !(t.kind === 'income' && t.category === 'تسكين' && t.reason && t.reason.includes(booking.g) && t.reason.includes(booking.r))
+      );
+    }
+  }
+  bookings.splice(i,1); 
+  renderBookings(); 
+  renderAccounts();
+  renderRooms();
+  showToast('تم حذف الحجز والعملية المالية المرتبطة'); 
+}
+
+function editBooking(i){
+  const booking = bookings[i];
+  if(!booking) return;
+  const guestInput = prompt('اسم الضيف', booking.g);
+  if(guestInput===null) return;
+  const arrivalInput = prompt('تاريخ الوصول (YYYY-MM-DD)', booking.a);
+  if(arrivalInput===null) return;
+  const leaveInput = prompt('تاريخ المغادرة (YYYY-MM-DD)', booking.l);
+  if(leaveInput===null) return;
+  const roomInput = prompt('رقم الغرفة', booking.r);
+  if(roomInput===null) return;
+  const priceInput = prompt('سعر الحجز', booking.price||0);
+  if(priceInput===null) return;
+  const currencyInput = prompt('العملة', booking.currency||'EGP');
+  if(currencyInput===null) return;
+  const methodInput = prompt('طريقة الدفع', booking.method||'نقدي');
+  if(methodInput===null) return;
+
+  booking.g = guestInput.trim() || booking.g;
+  booking.a = arrivalInput || booking.a;
+  booking.l = leaveInput || booking.l;
+  const trimmedRoom = roomInput.trim();
+  booking.r = trimmedRoom ? (isNaN(Number(trimmedRoom)) ? trimmedRoom : Number(trimmedRoom)) : booking.r;
+  booking.price = Number(priceInput)||0;
+  booking.currency = currencyInput.trim() || booking.currency || 'EGP';
+  booking.method = methodInput.trim() || booking.method || 'نقدي';
+
+  syncBookingTransaction(booking);
+  renderBookings();
+  renderAccounts();
+  renderRooms();
+  showToast('تم تعديل بيانات الحجز');
+}
+
+function searchInBookings(){
+  const query = document.getElementById('searchBookings').value.trim().toLowerCase();
+  if(!query){ renderBookings(); return; }
+  const filtered = bookings.filter(b=>
+    b.g.toLowerCase().includes(query) || 
+    b.r.toString().includes(query) || 
+    (b.a && b.a.includes(query)) || 
+    (b.l && b.l.includes(query)) || 
+    b.price.toString().includes(query) ||
+    (b.currency && b.currency.toLowerCase().includes(query)) ||
+    (b.method && b.method.toLowerCase().includes(query))
+  );
+  renderBookings(filtered);
+}
+
+/* Accounting */
+function populateCategory(){
+  const kind = document.getElementById('acctKind').value;
+  const sel = document.getElementById('category'); sel.innerHTML='';
+  if(kind==='income'){ ['تسكين','رحلات','أخرى'].forEach(x=> sel.insertAdjacentHTML('beforeend', `<option value="${x}">${x}</option>`)); }
+  else { ['يومي','شهري','أخرى'].forEach(x=> sel.insertAdjacentHTML('beforeend', `<option value="${x}">${x}</option>`)); }
+}
+document.getElementById('acctKind').addEventListener('change', populateCategory);
+populateCategory();
+
+function addTransaction(){
+  const date=document.getElementById('txnDate').value || today();
+  const amount=Number(document.getElementById('amount').value);
+  const currency=document.getElementById('currency').value;
+  const method=document.getElementById('method').value;
+  const kind=document.getElementById('acctKind').value;
+  const category=document.getElementById('category').value;
+  const reason=document.getElementById('reason').value.trim();
+  if(!amount){ showToast('ادخل المبلغ'); return; }
+  const txn={id:uid(),date,amount,currency,method,kind,category,reason};
+  accounts.transactions.push(txn);
+  save(LS_ACCTS, accounts);
+  renderAccounts();
+  showToast('تمت إضافة العملية');
+  document.getElementById('amount').value=''; document.getElementById('reason').value='';
+}
+
+function deleteAccount(i){ 
+  if(!confirm('حذف العملية؟')) return; 
+  accounts.transactions.splice(i,1); 
+  save(LS_ACCTS,accounts); 
+  renderAccounts(); 
+  showToast('تم حذف العملية'); 
+}
+
+function editTransaction(i){
+  const txn = accounts.transactions[i];
+  if(!txn) return;
+  const amountInput = prompt('المبلغ', txn.amount);
+  if(amountInput===null) return;
+  const currencyInput = prompt('العملة', txn.currency||'EGP');
+  if(currencyInput===null) return;
+  const methodInput = prompt('طريقة الدفع', txn.method||'نقدي');
+  if(methodInput===null) return;
+  const dateInput = prompt('التاريخ (YYYY-MM-DD)', txn.date || today());
+  if(dateInput===null) return;
+  const categoryInput = prompt('الفئة', txn.category||'أخرى');
+  if(categoryInput===null) return;
+  const reasonInput = prompt('السبب / ملاحظة', txn.reason||'');
+  if(reasonInput===null) return;
+  const kindInput = prompt('النوع (income/expense)', txn.kind||'income');
+  if(kindInput===null) return;
+
+  txn.amount = Number(amountInput)||0;
+  txn.currency = currencyInput.trim() || txn.currency || 'EGP';
+  txn.method = methodInput.trim() || txn.method || 'نقدي';
+  txn.date = dateInput || txn.date;
+  txn.category = categoryInput.trim() || txn.category || 'أخرى';
+  txn.reason = reasonInput.trim();
+  const normalizedKind = kindInput.trim().toLowerCase()==='expense' ? 'expense' : 'income';
+  txn.kind = normalizedKind;
+
+  renderAccounts();
+  showToast('تم تعديل العملية المالية');
+}
+
+function renderAccounts(filter='all', filteredList=null){
+  const isFiltered = Array.isArray(filteredList);
+  let list = isFiltered ? filteredList : accounts.transactions.slice();
+  if(!isFiltered){
+    if(filter==='day') list = list.filter(t=>t.date===today());
+    if(filter==='month') list = list.filter(t=>t.date && t.date.slice(0,7)===today().slice(0,7));
+  }
+  let t=`<tr><th>التاريخ</th><th>المبلغ</th><th>العملة</th><th>الطريقة</th><th>نوع</th><th>الفئة</th><th>السبب</th><th>عرض</th><th>تعديل</th><th>حذف</th></tr>`;
+  list.forEach((x, idx)=> {
+    const originalIndex = isFiltered ? accounts.transactions.findIndex(t=>t.id===x.id) : idx;
+    if(originalIndex===-1) return;
+    t+=`<tr>
+      <td>${x.date}</td>
+      <td>${x.amount}</td>
+      <td>${x.currency}</td>
+      <td>${x.method}</td>
+      <td>${x.kind}</td>
+      <td>${x.category}</td>
+      <td>${x.reason||''}</td>
+      <td><button class="viewBtn" onclick="openDetail('transaction','${x.id}')">عرض</button></td>
+      <td><button class="small" onclick="editTransaction(${originalIndex})">تعديل</button></td>
+      <td><button class="deleteBtn" onclick="deleteAccount(${originalIndex})">❌</button></td>
+    </tr>`;
+  });
+  document.getElementById('accountTable').innerHTML = t;
+  if(!isFiltered) autoSave();
+  updateFinancialReport();
+}
+
+function searchAccounts(){
+  const query = document.getElementById('searchAccounts').value.trim().toLowerCase();
+  if(!query){ renderAccounts(); return; }
+  const filtered = accounts.transactions.filter(t=>{
+    const reason = (t.reason||'').toLowerCase();
+    const method = (t.method||'').toLowerCase();
+    const category = (t.category||'').toLowerCase();
+    const kind = (t.kind||'').toLowerCase();
+    return reason.includes(query) ||
+      t.amount.toString().includes(query) ||
+      (t.date && t.date.includes(query)) ||
+      method.includes(query) ||
+      category.includes(query) ||
+      kind.includes(query);
+  });
+  renderAccounts('all', filtered);
+}
+
+/* Calendar */
+function buildCalendar(){
+  const mm = document.getElementById('calMonth').value || new Date().toISOString().slice(0,7);
+  const [y,mo] = mm.split('-'); if(!y) return;
+  const year=Number(y), month=Number(mo)-1;
+  const first=new Date(year,month,1); const start=first.getDay();
+  const daysInMonth=new Date(year,month+1,0).getDate();
+  const grid=document.getElementById('calendar'); grid.innerHTML='';
+  for(let i=0;i<start;i++) grid.insertAdjacentHTML('beforeend','<div></div>');
+  for(let d=1; d<=daysInMonth; d++){
+    const dateStr=new Date(year,month,d).toISOString().slice(0,10);
+    const div=document.createElement('div'); div.className='day'; div.textContent=d;
+    div.addEventListener('click', ()=> showMovements(dateStr));
+    grid.appendChild(div);
+  }
+}
+function showMovements(dateStr){
+  const bookList = bookings.filter(b=>b.a===dateStr || b.l===dateStr);
+  const txnList = accounts.transactions.filter(t=>t.date===dateStr);
+  let msg = `حركات ${dateStr}:\n\nحجوزات:\n` + (bookList.length? bookList.map(b=>`${b.g} — غرفة ${b.r} — سعر ${b.price||0}`).join('\n') : 'لا توجد') + '\n\nحركات مالية:\n' + (txnList.length? txnList.map(t=>`${t.kind} ${t.amount} ${t.currency} — ${t.method} — ${t.reason||''}`).join('\n') : 'لا توجد');
+  alert(msg);
+}
+
+/* Booking import (link or JSON) */
+function saveBookingPage(){ settings.bookingPage = document.getElementById('bookingLink').value.trim(); autoSave(); showToast('تم حفظ رابط Booking محلياً'); }
+function importBookingFromLink(){
+  const input=document.getElementById('bookingLink').value.trim();
+  if(!input){
+    if(!confirm('لا يوجد رابط. هل تريد محاكاة استيراد حجز من Booking؟')) return;
+    simulateBookingImport(); return;
+  }
+  if(input.startsWith('{')||input.startsWith('[')){
+    try{ const data=JSON.parse(input); handleImportedBookingsArray(data); return; }catch(e){ showToast('JSON غير صالح'); return; }
+  }
+  showToast('حفظ الرابط محلياً. لصق JSON أو استخدم زر استيراد الملف.');
+  if(confirm('هل تريد لصق JSON الآن؟')){
+    const raw = prompt('الصق JSON الحجوزات هنا');
+    if(!raw) return;
+    try{ const data=JSON.parse(raw); handleImportedBookingsArray(data); }catch(e){ showToast('JSON غير صالح'); }
+  }
+}
+function handleImportedBookingsArray(data){
+  if(!Array.isArray(data)){ showToast('البيانات يجب أن تكون مصفوفة'); return; }
+  let added=0;
+  let transactionsAdded=0;
+  data.forEach(it=>{
+    const g = it.guest || it.guest_name || it.name || it.g;
+    const a = it.checkIn || it.arrival || it.a;
+    const l = it.checkOut || it.departure || it.l;
+    const r = it.room || it.room_number || it.r || it.room_id;
+    const price = Number(it.price||it.total||it.amount||0);
+    const currency = it.currency || it.curr || 'EGP';
+    const method = it.method || 'نقدي';
+    if(g && a && l){ 
+      const booking = {id:uid(),g,a,l,r: r||'N/A',price,currency,method,status:'محجوز'};
+      bookings.push(booking); 
+      added++;
+      if(syncBookingTransaction(booking)) transactionsAdded++;
+    }
+  });
+  save(LS_BOOKS,bookings); 
+  renderBookings(); 
+  renderAccounts();
+  renderRooms();
+  showToast(`تم استيراد ${added} حجوزات وإضافة ${transactionsAdded} عملية مالية`);
+}
+function simulateBookingImport(){
+  const sample={id:uid(),g:'ضيف محاكى',a:today(),l:todayPlus(2),r:rooms[0]?rooms[0].number:101,price:200,currency:'EGP',method:'نقدي',status:'محجوز'};
+  bookings.push(sample); 
+  syncBookingTransaction(sample);
+  save(LS_BOOKS,bookings); 
+  renderBookings(); 
+  renderAccounts();
+  renderRooms();
+  showToast('تمت المحاكاة وإضافة العملية المالية');
+}
+
+/* JSON file import (from file input) */
+function importJSONFile(){
+  const f = document.getElementById('jsonFile').files[0];
+  if(!f){ showToast('اختر ملف JSON أولاً'); return; }
+  const reader=new FileReader();
+  reader.onload = function(e){
+    try{
+      const parsed = JSON.parse(e.target.result);
+      document.getElementById('jsonPreview').textContent = JSON.stringify(parsed,null,2);
+      if(Array.isArray(parsed)) handleImportedBookingsArray(parsed);
+      else if(parsed.bookings) handleImportedBookingsArray(parsed.bookings);
+      else showToast('تم عرض JSON. لا يحتوي على حقل bookings أو مصفوفة.');
+    }catch(err){ showToast('خطأ في قراءة JSON'); }
+  };
+  reader.readAsText(f);
+}
+function showSampleJSON(){
+  const example = [
+    {"guest":"Ahmed Ali","arrival":"2025-05-10","leave":"2025-05-12","room":"101","price":350,"currency":"EGP","method":"نقدي"},
+    {"guest":"Mona Samir","arrival":"2025-05-15","leave":"2025-05-16","room":"102","price":200,"currency":"USD","method":"فيزا"}
+  ];
+  document.getElementById('jsonPreview').textContent = JSON.stringify(example,null,2);
+}
+
+/* Export / Import data */
+function exportData(){ const data={rooms,bookings,accounts,settings}; const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='hotel-data.json'; a.click(); URL.revokeObjectURL(url); }
+function importDataPrompt(){ const raw = prompt('الصق JSON كامل البيانات'); if(!raw) return; try{ const d=JSON.parse(raw); if(d.rooms) rooms=d.rooms; if(d.bookings) bookings=d.bookings; if(d.accounts) accounts=d.accounts; if(d.settings) settings=d.settings; save(LS_ROOMS,rooms); save(LS_BOOKS,bookings); save(LS_ACCTS,accounts); save(LS_SETTINGS,settings); renderAll(); showToast('تم الاستيراد'); }catch(e){ showToast('خطأ في JSON'); }}
+
+/* Search functions */
+function performSearch(){
+  const query = document.getElementById('searchInput').value.trim().toLowerCase();
+  const resultsDiv = document.getElementById('searchResults');
+  if(!query){
+    resultsDiv.style.display='none';
+    resultsDiv.innerHTML='';
+    return;
+  }
+  
+  let results = [];
+  bookings.forEach(b=>{
+    if(
+      (b.g && b.g.toLowerCase().includes(query)) || 
+      (b.r && b.r.toString().includes(query)) || 
+      (b.a && b.a.includes(query)) || 
+      (b.l && b.l.includes(query)) || 
+      (b.price && b.price.toString().includes(query))
+    ){
+      results.push({type:'booking',label:`${b.g} - غرفة ${b.r} - ${b.a} إلى ${b.l} - ${b.price} ${b.currency||'EGP'}`, id:b.id});
+    }
+  });
+  rooms.forEach(r=>{
+    if(
+      r.number.toString().includes(query) || 
+      (r.type && r.type.toLowerCase().includes(query)) || 
+      (r.status && r.status.toLowerCase().includes(query))
+    ){
+      results.push({type:'room',label:`غرفة ${r.number} - ${r.type||''} - ${isRoomCurrentlyBooked(r.number)?'غير متاحة':'متاحة'}`, id:r.number});
+    }
+  });
+  accounts.transactions.forEach(t=>{
+    if((t.reason||'').toLowerCase().includes(query) || t.amount.toString().includes(query) || t.date.includes(query) || t.method.toLowerCase().includes(query)){
+      results.push({type:'transaction',label:`${t.date} - ${t.kind} ${t.amount} ${t.currency} - ${t.method}`, id:t.id});
+    }
+  });
+
+  if(results.length === 0){
+    resultsDiv.innerHTML = '<p class="note">لا توجد نتائج</p>';
+  } else {
+    let html = `<h3>نتائج البحث (${results.length}):</h3><ul>`;
+    results.forEach(r=>{
+      html += `<li><span><strong>${translateType(r.type)}:</strong> ${r.label}</span><button class="small" onclick="openDetail('${r.type}','${r.id}')">عرض</button></li>`;
+    });
+    html += '</ul>';
+    resultsDiv.innerHTML = html;
+  }
+  resultsDiv.style.display='block';
+}
+function translateType(type){
+  if(type==='booking') return 'حجز';
+  if(type==='room') return 'غرفة';
+  if(type==='transaction') return 'عملية مالية';
+  return type;
+}
+function clearSearch(){
+  document.getElementById('searchInput').value='';
+  document.getElementById('searchResults').style.display='none';
+  document.getElementById('searchResults').innerHTML='';
+}
+
+function openDetail(type,id){
+  if(type==='room'){
+    const room = rooms.find(r=>r.number.toString()===id.toString());
+    if(!room){ alert('لم يتم العثور على الغرفة'); return; }
+    const busy = isRoomCurrentlyBooked(room.number);
+    alert(`غرفة ${room.number}\nالنوع: ${room.type||'-'}\nالسعر: ${room.price||0} ${room.currency||'EGP'}\nطريقة الدفع: ${room.payment||'-'}\nالحالة الحالية: ${busy?'غير متاحة':'متاحة'}`);
+  }
+  if(type==='booking'){
+    const booking = bookings.find(b=>b.id===id);
+    if(!booking){ alert('لم يتم العثور على الحجز'); return; }
+    alert(`حجز ${booking.g}\nوصول: ${booking.a}\nمغادرة: ${booking.l}\nغرفة: ${booking.r}\nالسعر: ${booking.price||0} ${booking.currency||'EGP'}\nطريقة الدفع: ${booking.method||'-'}`);
+  }
+  if(type==='transaction'){
+    const txn = accounts.transactions.find(t=>t.id===id);
+    if(!txn){ alert('لم يتم العثور على العملية'); return; }
+    alert(`عملية ${txn.kind}\nالتاريخ: ${txn.date}\nالمبلغ: ${txn.amount} ${txn.currency}\nالطريقة: ${txn.method}\nالفئة: ${txn.category}\nالسبب: ${txn.reason||'-'}`);
+  }
+}
+
+/* Filters and helpers */
+function filterByPeriod(p){ renderAccounts(p); }
+function updateStats(){ document.getElementById('stats').textContent = `الغرف: ${rooms.length} — حجوزات: ${bookings.length} — سجلات: ${accounts.transactions.length}`; }
+
+function updateFinancialReport(){
+  const income = accounts.transactions.filter(t=>t.kind==='income').reduce((sum,t)=> sum + convertToEGP(t.amount,t.currency),0);
+  const expense = accounts.transactions.filter(t=>t.kind==='expense').reduce((sum,t)=> sum + convertToEGP(t.amount,t.currency),0);
+  const net = income - expense;
+  document.getElementById('financialReport').textContent = `الإيرادات: ${income.toFixed(2)} EGP — المصروفات: ${expense.toFixed(2)} EGP — الصافي: ${net.toFixed(2)} EGP`;
+}
+function convertToEGP(amount,currency){
+  if(!currency) return Number(amount)||0;
+  const rate = (accounts.rates && accounts.rates[currency]) ? accounts.rates[currency] : 1;
+  return (Number(amount)||0) * rate;
+}
+
+/* render all */
+function renderAll(){ renderRooms(); renderBookings(); renderAccounts(); buildCalendar(); updateStats(); }
+
+/* init */
+if(!accounts.transactions) accounts.transactions = [];
+save(LS_ROOMS,rooms); save(LS_BOOKS,bookings); save(LS_ACCTS,accounts); save(LS_SETTINGS,settings);
+renderAll();
+document.getElementById('txnDate').value = today();
+document.getElementById('calMonth').value = new Date().toISOString().slice(0,7);
+
+</script>
+</body>
+</html>
